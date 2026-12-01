@@ -123,7 +123,7 @@ $pandemic_end   = 1700000000;
       </div>
       <hr />
       <footer>
-        <p>A <a href="https://mattclare.ca">MattClare.ca</a> project. <a class="github-fork-ribbon" href="https://github.com/mclare/lunch_blog" data-ribbon="Fork me on GitHub" title="Fork me on GitHub">Fork me on GitHub</a>.  You might want to read my non-food blog at <a href="https://mattclare.ca/blog">mattclare.ca/blog</a> or follow me on Bluesky as <a href="https://bsky.app/profile/mattclare.bsky.social">@mattclare.bsky.social</a>.</p>
+        <p>A <a href="https://mattclare.ca">MattClare.ca</a> project. <a class="github-fork-ribbon" href="https://github.com/mclare/lunch_blog" data-ribbon="Fork me on GitHub" title="Fork me on GitHub">Fork me on GitHub</a> You might want to read my non-food blog at <a href="https://mattclare.ca/blog">mattclare.ca/blog</a> or follow me on Bluesky as <a href="https://bsky.app/profile/mattclare.bsky.social">@mattclare.bsky.social</a>.</p>
   <?PHP
     $previous_month = strtotime(date("Y-n-j",$now).' last day of previous month');
     $next_month = strtotime(date("Y-n-j",$now).' first day of next month');
