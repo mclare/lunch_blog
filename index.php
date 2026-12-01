@@ -135,9 +135,10 @@ $pandemic_end   = 1700000000;
       if ($next_month > time() || $next > time()) {
           $next_month = time();
           $next = time();
+      } else {
+          $next_month = (int) (floor($next_month / 1000) * 1000);
+          $next = (int) (floor($next / 1000) * 1000);
         }
-      $next_month = (int) (floor($next_month / 1000) * 1000);
-      $next = (int) (floor($next / 1000) * 1000);
   echo " | <a href=\"$_SERVER[PHP_SELF]?t=$next\" class=\"btn btn-primary\" role=\"button\" rel=\"nofollow\">10 Newer Posts</a> <a href=\"$_SERVER[PHP_SELF]?t=$next_month\" class=\"btn btn-primary\" role=\"button\" rel=\"nofollow\">Next Month</a>";
   };
   ?>
