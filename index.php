@@ -1,33 +1,44 @@
 <?PHP
-date_default_timezone_set('America/Toronto'); // Keeps midnight/noon aligned with your local lunch time
+date_default_timezone_set('America/Toronto');
 
-$day = 86400;
-$real_now = time();
-
-// Helper: Snap any timestamp to 12:34:56 PM on that same calendar day, limiting cache to 1 URL per day!
-function canonical_lunch_time(int $ts): int {
-    return strtotime(date('Y-m-d', $ts) . ' 12:34:56');
+function snap_ts(int $ts): int {
+  return strtotime(date('Y-m-d', $ts) . ' 12:34:56');
 }
 
-// Latest valid lunch slot (if before noon today, start at yesterday's lunch)
-$latest_lunch = ((int) date('H', $real_now) < 12)
-    ? canonical_lunch_time(strtotime('yesterday', $real_now))
-    : canonical_lunch_time($real_now);
+$latest = ((int) date('H') < 12) ? snap_ts(strtotime('yesterday')) : snap_ts(time());
 
 if (isset($_GET['t'])) {
-    $raw_t = filter_var($_GET['t'], FILTER_VALIDATE_INT);
-    if ($raw_t === false) {
-        http_response_code(400);
-        exit('Invalid timestamp.');
-    }
-    // Clamp future timestamps and snap to the canonical daily timestamp
-    $now = min(canonical_lunch_time($raw_t), $latest_lunch);
-} else {
-    $now = $latest_lunch;
-}
+  $raw = filter_var($_GET['t'], FILTER_VALIDATE_INT);
+  if ($raw === false) {
+    http_response_code(400);
+    exit('Invalid timestamp.');
+  }
 
-header("Pragma: public");
-header("Cache-Control: public, max-age=360000");
+  $clean_path = strtok($_SERVER['REQUEST_URI'] ?? '/lunch_blog/', '?');
+
+  // Today or future: temporary 302 to homepage (short-lived, NOT immutable)
+  if ($raw >= $latest) {
+    header("Cache-Control: public, max-age=60");
+    header("Location: $clean_path", true, 302);
+    exit;
+  }
+
+  $now = snap_ts($raw);
+
+  // Non-canonical past timestamp: permanent 301 to that day's canonical timestamp
+  if ($raw !== $now) {
+    header("Cache-Control: public, max-age=315360000, immutable");
+    header("Location: {$clean_path}?t={$now}", true, 301);
+    exit;
+  }
+
+  // Canonical historical page: 10-year immutable header aligned with Nginx
+  header("Cache-Control: public, max-age=315360000, immutable");
+} else {
+  $now = $latest;
+  // Live homepage: cache for 1 hour, never immutable
+  header("Cache-Control: public, max-age=3600");
+}
 
 $descriptors = array('awesome','good','great','cool','tasty','worth having again','average','what I expected','smooth and sweet','food');
 $styles = array("background-position: left center;","background-position: left;","background-position: right bottom;","background-position: right top;","background-position: center bottom;");
@@ -35,6 +46,7 @@ $styles = array("background-position: left center;","background-position: left;"
 $posts_per_page = 9;
 $pandemic_start = 1584374481;
 $pandemic_end   = 1700000000;
+$self           = htmlspecialchars(strtok($_SERVER['REQUEST_URI'], '?'), ENT_QUOTES, 'UTF-8');
 ?>
 <!DOCTYPE html>
 <html lang="en">
@@ -50,7 +62,7 @@ $pandemic_end   = 1700000000;
     <meta property="og:url" content="https://mattclare.ca/lunch_blog" />
     <meta property="og:image" content="https://mattclare.ca/lunch_blog/images/lunch.jpg" />
     <meta property="og:site_name" content="Matt Clare's Lunch Blog" />
-    <link rel="canonical" href="https://mattclare.ca/lunch_blog/" />  
+    <link rel="canonical" href="https://mattclare.ca/lunch_blog/" />
     <link href="bootstrap/css/bootstrap.css" rel="stylesheet">
     <style type="text/css">
       body {
@@ -89,11 +101,11 @@ $pandemic_end   = 1700000000;
             <span class="icon-bar"></span>
             <span class="icon-bar"></span>
           </a>
-          <a class="brand" href="#">Lunch Blog</a>
+          <a class="brand" href="<?php echo $self; ?>">Lunch Blog</a>
 
-   <div class="nav-collapse">
+          <div class="nav-collapse">
             <ul class="nav">
-              <li class="active"><a href="#">Home</a></li>
+              <li class="active"><a href="<?php echo $self; ?>">Home</a></li>
               <li><a href="https://mattclare.ca/blog">mattclare.ca/blog</a></li>
               <li><a href="https://bsky.app/profile/mattclare.bsky.social">@mattclare.bsky.social</a></li>
             </ul>
@@ -112,91 +124,81 @@ $pandemic_end   = 1700000000;
 
       <!-- Example row of columns -->
       <div class="row">
-<?PHP
+<?php
   $j = -1;
   $shown = 0;
   $i = $now;
 
   while ($shown < $posts_per_page) {
-      $dow = date('N', $i); // 1 (Mon) through 7 (Sun)
-      if ($dow < 6) { // Workdays only (Mon-Fri)
-          // Optional: seed RNG with the day's date so cached & uncached loads always match
-          mt_srand((int) date('Ymd', $i));
+    $dow = (int) date('N', $i); // 1 (Mon) through 7 (Sun)
+    if ($dow < 6) { // Workdays only (Mon-Fri)
+      mt_srand((int) date('Ymd', $i));
 
-          $t = mt_rand(0, count($descriptors) - 1);
-          while ($j === $t) {
-              $t = mt_rand(0, count($descriptors) - 1);
-          }
-          $j = $t;
-          $style = $styles[mt_rand(0, count($styles) - 1)];
-
-          echo '<div class="span4';
-          // Check $i (the post's date), not $now (the page's date)
-          if ($i > $pandemic_start && $i < $pandemic_end) {
-              if ($i > 1631036467 && ($dow == 2 || $dow == 4)) {
-                  echo ' lunch';
-              } else {
-                  echo ' lunch-pandemic';
-              }
-          } else {
-              echo ' lunch';
-          }
-
-          echo '" style="' . $style . '">
-              <h2>' . date('F j, Y', $i) . '</h2>
-              <div class="reflection"><strong>' . date('l', $i) . ':</strong> A picture of my lunch from ' . date('l', $i) . '. It was ' . $descriptors[$j] . '.</div>
-          </div>';
-
-          $shown++;
+      $t = mt_rand(0, count($descriptors) - 1);
+      while ($j === $t) {
+        $t = mt_rand(0, count($descriptors) - 1);
       }
-      // Step back cleanly by 1 calendar day (DST-safe via strtotime)
-      $i = canonical_lunch_time(strtotime('-1 day', $i));
+      $j = $t;
+      $style = $styles[mt_rand(0, count($styles) - 1)];
+
+      echo '<div class="span4';
+      if ($i > $pandemic_start && $i < $pandemic_end) {
+        if ($i > 1631036467 && ($dow === 2 || $dow === 4)) {
+          echo ' lunch';
+        } else {
+          echo ' lunch-pandemic';
+        }
+      } else {
+        echo ' lunch';
+      }
+
+      echo '" style="' . $style . '">
+          <h2>' . date('F j, Y', $i) . '</h2>
+          <div class="reflection"><strong>' . date('l', $i) . ':</strong> A picture of my lunch from ' . date('l', $i) . '. It was ' . $descriptors[$j] . '.</div>
+      </div>';
+
+      $shown++;
+    }
+    // Step back cleanly by 1 calendar day (DST-safe)
+    $i = snap_ts(strtotime('-1 day', $i));
   }
 
-  // $i is now already sitting on the exact next older workday!
-  // Advance past weekends if $i landed on Sat/Sun:
-  while (date('N', $i) >= 6) {
-      $i = canonical_lunch_time(strtotime('-1 day', $i));
+  // Advance past weekend so $older_page_ts lands cleanly on the next Friday
+  while ((int) date('N', $i) >= 6) {
+    $i = snap_ts(strtotime('-1 day', $i));
   }
   $older_page_ts = $i;
-
-  ?>
+?>
       </div>
       <hr />
       <footer>
         <p>A <a href="https://mattclare.ca">MattClare.ca</a> project. <a class="github-fork-ribbon" href="https://github.com/mclare/lunch_blog" data-ribbon="Fork me on GitHub" title="Fork me on GitHub">Fork me on GitHub</a> You might want to read my non-food blog at <a href="https://mattclare.ca/blog">mattclare.ca/blog</a> or follow me on Bluesky as <a href="https://bsky.app/profile/mattclare.bsky.social">@mattclare.bsky.social</a>.</p>
-<?PHP
-  $self = htmlspecialchars($_SERVER['PHP_SELF'], ENT_QUOTES, 'UTF-8');
+<?php
+  $previous_month = snap_ts(strtotime(date('Y-m-d', $now) . ' last day of previous month'));
+  $next_month     = snap_ts(strtotime(date('Y-m-d', $now) . ' first day of next month'));
 
-  $previous_month = canonical_lunch_time(strtotime(date('Y-m-d', $now) . ' last day of previous month'));
-  $next_month     = canonical_lunch_time(strtotime(date('Y-m-d', $now) . ' first day of next month'));
-
-  // Step forward $posts_per_page weekdays for symmetric "Newer Posts" navigation
   $newer_page_ts = $now;
   $steps = 0;
   while ($steps < $posts_per_page) {
-      $newer_page_ts = canonical_lunch_time(strtotime('+1 day', $newer_page_ts));
-      if (date('N', $newer_page_ts) < 6) {
-          $steps++;
-      }
+    $newer_page_ts = snap_ts(strtotime('+1 day', $newer_page_ts));
+    if ((int) date('N', $newer_page_ts) < 6) {
+      $steps++;
+    }
   }
 
   echo "<p>";
   echo "<a href=\"{$self}?t={$previous_month}\" class=\"btn btn-primary\" role=\"button\" rel=\"nofollow\">Previous Month</a> ";
-  echo "<a href=\"{$self}?t={$older_page_ts}\" class=\"btn btn-primary\" role=\"button\" rel=\"nofollow\">Older Posts</a>";
+  echo "<a href=\"{$self}?t={$older_page_ts}\" class=\"btn btn-primary\" role=\"button\" rel=\"nofollow\">10 Older Posts</a>";
 
-  // Only show forward navigation if we are viewing the past
-  if ($now < $latest_lunch) {
-      // Clamp each forward button independently, and strip ?t= if it reaches the live homepage!
-      $newer_href = ($newer_page_ts >= $latest_lunch) ? $self : "{$self}?t={$newer_page_ts}";
-      $next_m_href = ($next_month >= $latest_lunch)   ? $self : "{$self}?t={$next_month}";
+  if ($now < $latest) {
+    $newer_href  = ($newer_page_ts >= $latest) ? $self : "{$self}?t={$newer_page_ts}";
+    $next_m_href = ($next_month >= $latest)    ? $self : "{$self}?t={$next_month}";
 
-      echo " | <a href=\"{$newer_href}\" class=\"btn btn-primary\" role=\"button\" rel=\"nofollow\">Newer Posts</a> ";
-      echo "<a href=\"{$next_m_href}\" class=\"btn btn-primary\" role=\"button\" rel=\"nofollow\">Next Month</a>";
+    echo " | <a href=\"{$newer_href}\" class=\"btn btn-primary\" role=\"button\" rel=\"nofollow\">10 Newer Posts</a> ";
+    echo "<a href=\"{$next_m_href}\" class=\"btn btn-primary\" role=\"button\" rel=\"nofollow\">Next Month</a>";
   }
   echo "</p>";
-  ?>
-  </p>
+?>
       </footer>
 
     </div> <!-- /container -->
